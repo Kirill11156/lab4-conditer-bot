@@ -64,6 +64,11 @@ def calc_tiers(weight_kg):
             rest -= v
         if len(tiers) >= 4:
             break
+    if rest > 0 and len(tiers) < 4:
+        # остаток добираем малым ярусом, но только если он заметный
+        v_small = math.pi * (DIAMETERS[0] / 2) ** 2 * TIER_HEIGHT
+        if rest >= 0.4 * v_small:
+            tiers.append(DIAMETERS[0])
     if not tiers:
         tiers = [DIAMETERS[0]]
     return sorted(tiers)
