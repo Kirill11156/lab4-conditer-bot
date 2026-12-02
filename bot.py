@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # бот-ассистент кондитера
 # калькулятор торта + журнал заказов
 import json
@@ -21,6 +20,9 @@ DENSITY = 0.55
 TIER_HEIGHT = 8
 # стандартные диаметры форм, см
 DIAMETERS = [16, 18, 20, 22, 24, 26, 28, 30]
+
+# цена за кг по типу торта, посчитал среднюю по своим заказам в analysis.py
+PRICE_BY_TYPE = {'бисквитный': 1300, 'муссовый': 1400}
 
 KEYBOARD = ReplyKeyboardMarkup(
     [['Калькулятор', 'Добавить заказ'], ['Статистика', 'Настройки']],
@@ -48,7 +50,7 @@ def get_settings(user_id):
     key = str(user_id)
     if key not in settings:
         # настройки по умолчанию, я брал из своей статистики
-        settings[key] = {'price_kg': 1300, 'cost_kg': 1000, 'grams': GRAMS_PER_GUEST}
+        settings[key] = {'cost_kg': 1000, 'grams': GRAMS_PER_GUEST}
     return settings[key]
 
 
@@ -74,16 +76,19 @@ def calc_tiers(weight_kg):
     return sorted(tiers)
 
 
-def calc_report(guests, s):
+def calc_report(guests, cake_type, s):
     weight = guests * s['grams'] / 1000  # кг
     tiers = calc_tiers(weight)
-    price = round(weight * s['price_kg'])
+    price_kg = PRICE_BY_TYPE[cake_type]
+    price = round(weight * price_kg)
     cost = round(weight * s['cost_kg'])
     lines = [
+        f'Торт: {cake_type}',
         f'Гостей: {guests}',
         f'Вес торта: {weight:.1f} кг',
-        'Ярусы: ' + ', '.join(f'{d} см' for d in tiers),
+        'Диаметр: ' + ', '.join(f'{d} см' for d in tiers),
         f'Себестоимость: {cost} руб',
+        f'Цена за кг: {price_kg} руб',
         f'Цена для заказчика: {price} руб',
         f'Маржа: {price - cost} руб',
     ]
@@ -102,6 +107,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
         'Привет! Я помощник кондитера.\n'
         'Напиши число гостей - посчитаю торт.\n'
+        'Можно сразу указать тип, например: 20 муссовый\n'
         'Или жми кнопки внизу.',
         reply_markup=KEYBOARD,
     )
@@ -114,10 +120,11 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def settings_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     s = get_settings(update.effective_user.id)
     await update.message.reply_text(
-        f'Сейчас у меня:\nцена за кг: {s["price_kg"]} руб\n'
-        f'себестоимость за кг: {s["cost_kg"]} руб\n'
-        f'грамм на гостя: {s["grams"]}\n\n'
-        'Чтобы поменять, напиши: настройки 1400 1100 150'
+        f'Себестоимость за кг: {s["cost_kg"]} руб\n'
+        f'грамм на гостя: {s["grams"]}\n'
+        'Цена за кг берется из моей статистики: '
+        'бисквитный 1300, муссовый 1400\n\n'
+        'Чтобы поменять, напиши: настройки 1000 150'
     )
 
 
@@ -147,7 +154,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     # кнопки меню
     if text == 'Калькулятор':
-        await update.message.reply_text('Сколько будет гостей? Напиши число.')
+        await update.message.reply_text(
+            'Сколько будет гостей? Напиши число, можно с типом: 20 муссовый'
+        )
         return
     if text == 'Добавить заказ':
         await add_cmd(update, context)
@@ -162,18 +171,18 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # смена настроек
     if text.lower().startswith('настройки'):
         parts = text.split()
-        if len(parts) != 4:
-            await update.message.reply_text('Формат: настройки 1400 1100 150')
+        if len(parts) != 3:
+            await update.message.reply_text('Формат: настройки 1000 150')
             return
         try:
-            price_kg, cost_kg, grams = map(float, parts[1:4])
-            if grams <= 0 or price_kg <= 0 or cost_kg <= 0:
+            cost_kg, grams = map(float, parts[1:3])
+            if grams <= 0 or cost_kg <= 0:
                 raise ValueError
         except ValueError:
-            await update.message.reply_text('Надо три положительных числа')
+            await update.message.reply_text('Надо два положительных числа')
             return
         settings = load_json(SETTINGS_FILE, {})
-        settings[str(uid)] = {'price_kg': price_kg, 'cost_kg': cost_kg, 'grams': grams}
+        settings[str(uid)] = {'cost_kg': cost_kg, 'grams': grams}
         save_json(SETTINGS_FILE, settings)
         await update.message.reply_text('Сохранил настройки')
         return
@@ -211,7 +220,9 @@ async def on_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if guests < 1 or guests > 1000:
         await update.message.reply_text('Гостей должно быть от 1 до 1000')
         return
-    await update.message.reply_text(calc_report(int(guests), get_settings(uid)))
+    # если написали "20 муссовый" - берем муссовый, иначе обычный бисквитный
+    cake_type = 'муссовый' if 'мусс' in text.lower() else 'бисквитный'
+    await update.message.reply_text(calc_report(int(guests), cake_type, get_settings(uid)))
 
 
 def main():

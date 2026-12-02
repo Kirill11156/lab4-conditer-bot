@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # анализ заказов из моего журнала
 # лаба 4, вариант 29
 import pandas as pd
@@ -20,6 +19,13 @@ print('средняя маржа, %:', round(df['margin'].mean(), 1))
 # гипотеза 1: вес торта и цена связаны (корреляция Пирсона)
 r = df['weight_kg'].corr(df['price'])
 print('корреляция вес-цена:', round(r, 3))
+
+# средняя цена за кг по типу торта (нужно для калькулятора в боте)
+df['type'] = 'бисквитный'
+df.loc[df['filling'].str.contains('мусс', case=False), 'type'] = 'муссовый'
+avg = df.groupby('type')['price_per_kg'].mean().round(0)
+print('средняя цена за кг:')
+print(avg)
 
 plt.figure(figsize=(7, 5))
 plt.scatter(df['weight_kg'], df['price'], color='tomato')
