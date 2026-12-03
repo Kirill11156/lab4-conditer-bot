@@ -1,5 +1,4 @@
 # анализ заказов из моего журнала
-# лаба 4, вариант 29
 import pandas as pd
 import matplotlib.pyplot as plt
 
